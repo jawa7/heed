@@ -288,8 +288,12 @@ def cmd_render(args):
         if fmt == "html":
             out_path.write_text(html, encoding="utf-8")
         else:
-            from xhtml2pdf import pisa
+            from xhtml2pdf import files, pisa
 
+            # xhtml2pdf copies each font to a temp file it keeps open, and Windows
+            # refuses to open such a file twice. Only our own fonts get past the
+            # link callback, so hand over their real path.
+            files.pisaFileObject.getNamedFile = lambda self: str(self.uri)
             with open(out_path, "wb") as fh:
                 pisa.CreatePDF(html, dest=fh, link_callback=_block_external_resources)
     else:

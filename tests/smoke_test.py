@@ -23,6 +23,8 @@ def run(*args, expect_ok=True):
     result = subprocess.run(
         [sys.executable, str(CLI), *args], capture_output=True, text=True
     )
+    if not result.stdout.strip():
+        raise SystemExit(f"heed {' '.join(args)} printed nothing:\n{result.stderr}")
     out = json.loads(result.stdout.strip().splitlines()[-1])
     if expect_ok and result.returncode != 0:
         print(result.stdout)
