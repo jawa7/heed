@@ -1,0 +1,63 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  smoke-test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Run smoke test
+        run: python tests/smoke_test.py
+
+  installer-smoke-test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Run install.sh against a local stand-in remote
+        run: |
+          set -euo pipefail
+          git clone --bare . /tmp/heed_remote.git
+          sed "s|https://github.com/jawa7/heed|file:///tmp/heed_remote.git|" install.sh > /tmp/install_test.sh
+          chmod +x /tmp/install_test.sh
+          HEED_HOME="$RUNNER_TEMP/heed_install_test" bash /tmp/install_test.sh
+          test -f "$RUNNER_TEMP/heed_install_test/scripts/heed.py"
+          # re-run: should hit the update path, not fail
+          HEED_HOME="$RUNNER_TEMP/heed_install_test" bash /tmp/install_test.sh
+
+  installer-smoke-test-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Run install.ps1 against a local stand-in remote
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          git clone --bare . "$env:RUNNER_TEMP\heed_remote.git"
+          $remoteUrl = "file:///" + ("$env:RUNNER_TEMP\heed_remote.git" -replace '\\','/')
+          (Get-Content install.ps1) -replace 'https://github.com/jawa7/heed', $remoteUrl | Set-Content "$env:RUNNER_TEMP\install_test.ps1"
+          $env:HEED_HOME = "$env:RUNNER_TEMP\heed_install_test"
+          & "$env:RUNNER_TEMP\install_test.ps1"
+          if (-not (Test-Path "$env:HEED_HOME\scripts\heed.py")) { throw "install did not produce scripts/heed.py" }
+          # re-run: should hit the update path, not fail
+          & "$env:RUNNER_TEMP\install_test.ps1"
